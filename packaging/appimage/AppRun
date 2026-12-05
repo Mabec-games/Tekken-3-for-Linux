@@ -1,0 +1,137 @@
+#!/bin/bash
+set -e
+
+# Tekken 3 for Linux - Native AppRun Launcher
+APPDIR="$(dirname "$(readlink -f "${0}")")"
+export APPDIR
+export PATH="${APPDIR}/usr/bin:${PATH}"
+export LD_LIBRARY_PATH="${APPDIR}/usr/lib:${LD_LIBRARY_PATH}"
+
+# Portable data mode if portable-data directory exists beside the AppImage
+if [ -n "${APPIMAGE}" ]; then
+    APPIMAGE_DIR="$(dirname "$(readlink -f "${APPIMAGE}")")"
+    if [ -d "${APPIMAGE_DIR}/portable-data" ]; then
+        RUN_DIR="${APPIMAGE_DIR}/portable-data"
+    fi
+fi
+
+if [ -z "${RUN_DIR}" ]; then
+    RUN_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/tekken3/run"
+fi
+
+mkdir -p "${RUN_DIR}/saves"
+
+# Sync runtime binary whenever it differs from the one inside this AppImage.
+# Compare contents, not mtimes: cp stamps the copy with the time it was made,
+# so an mtime test (-nt) keeps a stale binary from an older AppImage that was
+# run after the newer binary was built. Copy to a temp file and rename so an
+# interrupted copy never leaves a truncated executable behind.
+if ! cmp -s "${APPDIR}/usr/bin/Tekken_3_Recompiled" "${RUN_DIR}/Tekken_3_Recompiled"; then
+    cp -f "${APPDIR}/usr/bin/Tekken_3_Recompiled" "${RUN_DIR}/.Tekken_3_Recompiled.new"
+    chmod +x "${RUN_DIR}/.Tekken_3_Recompiled.new"
+    mv -f "${RUN_DIR}/.Tekken_3_Recompiled.new" "${RUN_DIR}/Tekken_3_Recompiled"
+fi
+
+# Link read-only share resources
+ln -sfn "${APPDIR}/usr/share/tekken3/assets" "${RUN_DIR}/assets"
+ln -sfn "${APPDIR}/usr/share/tekken3/bios"   "${RUN_DIR}/bios"
+ln -sfn "${APPDIR}/usr/share/tekken3/game.toml" "${RUN_DIR}/game.toml"
+
+# Ensure mods and mods/packages are real writable directories so state.toml and
+# user-installed packages work when the AppImage is mounted read-only via SquashFS
+[ -L "${RUN_DIR}/mods" ] && rm -f "${RUN_DIR}/mods"
+[ -L "${RUN_DIR}/mods/packages" ] && rm -f "${RUN_DIR}/mods/packages"
+mkdir -p "${RUN_DIR}/mods/packages"
+
+for item in "${APPDIR}/usr/share/tekken3/mods"/*; do
+    [ -e "$item" ] || continue
+    base="$(basename "$item")"
+    if [ "$base" = "packages" ] || [ "$base" = "state.toml" ]; then
+        continue
+    fi
+    ln -sfn "$item" "${RUN_DIR}/mods/${base}"
+done
+
+for pkg in "${APPDIR}/usr/share/tekken3/mods/packages"/*; do
+    [ -e "$pkg" ] || continue
+    base="$(basename "$pkg")"
+    [ -L "${RUN_DIR}/mods/packages/${base}" ] && rm -f "${RUN_DIR}/mods/packages/${base}"
+    cp -rf "$pkg" "${RUN_DIR}/mods/packages/"
+done
+chmod -R u+w "${RUN_DIR}/mods/packages" 2>/dev/null || true
+
+if [ ! -f "${RUN_DIR}/mods/state.toml" ] && [ -f "${APPDIR}/usr/share/tekken3/mods/state.toml" ]; then
+    cp -f "${APPDIR}/usr/share/tekken3/mods/state.toml" "${RUN_DIR}/mods/state.toml"
+    chmod u+w "${RUN_DIR}/mods/state.toml" 2>/dev/null || true
+fi
+
+# Default settings if not already customized by user
+if [ ! -f "${RUN_DIR}/settings.toml" ]; then
+    cat <<EOF > "${RUN_DIR}/settings.toml"
+# Tekken 3 for Linux - User Settings
+[launcher]
+skip_launcher = false
+
+[video]
+renderer = "opengl"
+aspect_ratio = "16:9"
+supersampling = 4
+antialiasing = true
+texture_filtering = "nearest"
+perspective_texturing = true
+geometry_correction = false
+
+[display]
+fullscreen = false
+vsync = true
+
+[netplay]
+player_name = "Player"
+bind_port = 7777
+delay = 2
+EOF
+fi
+
+# Clean up any broken or legacy links
+[ -L "${RUN_DIR}/disc" ] && rm -f "${RUN_DIR}/disc"
+
+# Auto-detect local disc outside AppImage if disc-library.txt is empty or missing
+if [ ! -f "${RUN_DIR}/disc-library.txt" ]; then
+    LOCAL_DISC=""
+    SEARCH_DIRS=()
+    if [ -n "${APPIMAGE_DIR:-}" ]; then
+        SEARCH_DIRS+=("${APPIMAGE_DIR}" "${APPIMAGE_DIR}/disc" "${APPIMAGE_DIR}/Tekken 3 (USA)")
+    fi
+    SEARCH_DIRS+=("$(pwd)" "$HOME/Downloads/tekken3" "$HOME/Downloads/tekken3/Tekken 3 (USA)" "$HOME/Downloads/tekken3/Tekken3Recompiled/disc" "$HOME/Games/Tekken 3")
+
+    for d in "${SEARCH_DIRS[@]}"; do
+        if [ -d "$d" ]; then
+            for f in "$d"/*.cue "$d"/*.chd "$d"/*.iso "$d"/*.bin; do
+                if [ -f "$f" ]; then
+                    fn="$(basename "$f" | tr '[:upper:]' '[:lower:]')"
+                    case "$fn" in
+                        *tekken*|*slus_004*|*slus-004*)
+                            LOCAL_DISC="$(readlink -f "$f")"
+                            break 2
+                            ;;
+                    esac
+                fi
+            done
+        fi
+    done
+
+    if [ -n "$LOCAL_DISC" ] && [ -f "$LOCAL_DISC" ]; then
+        cat <<EOF > "${RUN_DIR}/disc-library.txt"
+TEKKEN3_DISC_LIBRARY 2
+SELECTED "$LOCAL_DISC"
+"$LOCAL_DISC"
+EOF
+    fi
+fi
+
+export T3_RUN_DIR="${RUN_DIR}"
+unset APPIMAGE
+cd "${RUN_DIR}"
+
+# Launch native executable with all user arguments
+exec "${RUN_DIR}/Tekken_3_Recompiled" "$@"

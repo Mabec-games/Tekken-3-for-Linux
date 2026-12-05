@@ -1,0 +1,34 @@
+app-id: tekken3.for.linux
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: tekken3-flatpak
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+  - --device=all
+  - --filesystem=/run/udev:ro
+  - --filesystem=home
+  - --filesystem=/run/media
+  - --filesystem=/media
+  - --filesystem=/mnt
+  - --filesystem=xdg-run/pipewire-0
+modules:
+  - name: tekken3
+    buildsystem: simple
+    build-commands:
+      - cmake -S . -B build-flatpak -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/app/bin -DPSX_SDL_BACKEND=SDL2 -DSNESRECOMP_SDL_BACKEND=SDL2
+      - cmake --build build-flatpak --target psx-runtime --parallel
+      - test -x /app/bin/Tekken_3_Recompiled
+      - install -Dm644 game.toml /app/bin/game.toml
+      - install -Dm755 flatpak/tekken3-flatpak /app/bin/tekken3-flatpak
+      - install -Dm644 flatpak/tekken3.for.linux.desktop /app/share/applications/tekken3.for.linux.desktop
+      - install -Dm644 flatpak/tekken3.for.linux.png /app/share/icons/hicolor/512x512/apps/tekken3.for.linux.png
+      - install -Dm644 flatpak/tekken3.for.linux.metainfo.xml /app/share/metainfo/tekken3.for.linux.metainfo.xml
+    sources:
+      - type: dir
+        path: build-src

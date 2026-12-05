@@ -58,6 +58,7 @@ struct RuntimeMods {
     std::map<uint32_t, std::vector<size_t>> raw_overlay_index;
     std::map<uint32_t, std::vector<size_t>> user_overlay_index;
     std::string game_id;
+    std::string exe_filename;
     std::string error;
     std::string exe_sha256;
     std::string disc_sha256;
@@ -287,6 +288,66 @@ bool sha256_file(const std::filesystem::path& path, std::string& out,
     std::ostringstream text;
     for (uint8_t byte : digest)
         text << std::hex << std::setw(2) << std::setfill('0') << (unsigned)byte;
+    out = text.str();
+    return true;
+}
+
+bool sha256_exe_from_disc(const std::filesystem::path& disc_path,
+                          const std::string& exe_filename,
+                          std::string& out,
+                          std::string* error) {
+    out.clear();
+    if (disc_path.empty() || exe_filename.empty()) {
+        if (error) *error = "no selected disc or configured boot executable";
+        return false;
+    }
+    PS1::ISOReader disc;
+    if (!disc.Open(disc_path.string())) {
+        if (error) *error = "cannot open disc image or a file referenced by its CUE";
+        return false;
+    }
+    PS1::ISOFileEntry entry{};
+    std::string boot_filename = exe_filename;
+    if (!disc.FindFile(boot_filename, entry) || entry.is_directory || !entry.size) {
+        /* The disc's SYSTEM.CNF is authoritative if a dump uses a different
+         * boot filename than the build-time game.toml. */
+        std::array<uint8_t, 2048> cnf{};
+        const size_t cnf_size = disc.ReadFile("SYSTEM.CNF", cnf.data(), cnf.size());
+        if (cnf_size) {
+            std::string text(reinterpret_cast<const char*>(cnf.data()), cnf_size);
+            std::string lower = text;
+            std::transform(lower.begin(), lower.end(), lower.begin(),
+                [](unsigned char c) { return (char)std::tolower(c); });
+            size_t at = lower.find("cdrom:");
+            if (at != std::string::npos) {
+                at += 6;
+                while (at < text.size() &&
+                       (text[at] == '\\' || text[at] == '/')) ++at;
+                size_t end = text.find_first_of(";\r\n \t", at);
+                if (end == std::string::npos) end = text.size();
+                boot_filename = text.substr(at, end - at);
+                std::replace(boot_filename.begin(), boot_filename.end(), '\\', '/');
+            }
+        }
+        if (boot_filename == exe_filename ||
+            !disc.FindFile(boot_filename, entry) || entry.is_directory || !entry.size) {
+            if (error) *error = "boot executable " + exe_filename +
+                " (or SYSTEM.CNF's BOOT executable) was not found in the disc image";
+            return false;
+        }
+    }
+    std::vector<uint8_t> bytes(entry.size);
+    if (disc.ReadFile(boot_filename, bytes.data(), bytes.size()) != bytes.size()) {
+        if (error) *error = "could not read boot executable " + boot_filename +
+            " from the disc image";
+        return false;
+    }
+    uint8_t digest[32];
+    psx_sha256_compute(bytes.data(), bytes.size(), digest);
+    std::ostringstream text;
+    for (uint8_t byte : digest)
+        text << std::hex << std::setw(2) << std::setfill('0')
+             << (unsigned)byte;
     out = text.str();
     return true;
 }
@@ -1048,6 +1109,7 @@ bool mod_runtime_initialize(const std::filesystem::path& root,
     s.raw_overlay_index.clear();
     s.user_overlay_index.clear();
     s.game_id.clear();
+    s.exe_filename.clear();
     s.error.clear();
     s.exe_sha256.clear();
     s.disc_sha256.clear();
@@ -1060,6 +1122,7 @@ bool mod_runtime_initialize(const std::filesystem::path& root,
     s.disc_guard_failed = false;
     s.manager.set_root(root);
     s.game_id = game_id;
+    s.exe_filename = exe_path.filename().string();
     s.entry_phys = game_entry_pc & 0x1FFFFFFFu;
     if (!s.manager.scan(&s.error) || !s.manager.load_state(&s.error)) {
         if (error) *error = s.error;
@@ -1100,6 +1163,41 @@ bool mod_runtime_clear_for_netplay(std::string* error) {
 bool mod_runtime_commit(const std::filesystem::path& disc_path, std::string* error) {
     RuntimeMods& s = state();
     if (!s.initialized) return true;
+    if (!disc_path.empty()) {
+        std::string disc_exe_sha256;
+        std::string verify_error;
+        if (sha256_exe_from_disc(disc_path, s.exe_filename, disc_exe_sha256,
+                                 &verify_error))
+            s.exe_sha256 = std::move(disc_exe_sha256);
+        else if (s.exe_sha256.empty()) {
+            if (error) *error = verify_error;
+            return false;
+        }
+    }
+    /* The launcher may commit feature selections before the player has picked
+     * a disc. Keep the selections editable in that state; the real launch
+     * commit below receives the selected image and must verify its executable
+     * before any package is applied. */
+    if (s.exe_sha256.empty() && disc_path.empty()) {
+        s.validation = s.manager.resolve(s.game_id, {}, s.disc_sha256);
+        if (!s.validation.ok) {
+            s.error.clear();
+            for (const std::string& item : s.validation.errors) {
+                if (!s.error.empty()) s.error += "\n";
+                s.error += item;
+            }
+            if (error) *error = s.error;
+            return false;
+        }
+        s.disc_path.clear();
+        if (error) error->clear();
+        return true;
+    }
+    if (s.exe_sha256.empty()) {
+        if (error)
+            *error = "cannot verify the game executable from the selected disc";
+        return false;
+    }
     if (disc_path != s.disc_path) {
         std::string hash_error;
         std::string digest;

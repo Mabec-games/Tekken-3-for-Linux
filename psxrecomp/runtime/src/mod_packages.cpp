@@ -668,7 +668,13 @@ bool target_matches(const ModPackage& package, const std::string& game,
          * title carrying a copy of the same manifest. An empty target list
          * still matches nothing, so a malformed manifest fails loudly. */
         if (target.game_id != "*" && target.game_id != game) continue;
-        if (!target.exe_sha256.empty() && target.exe_sha256 != exe) continue;
+        /* Installed builds may not ship the user's PS-X EXE beside game.toml.
+         * In that case the launcher does not know its fingerprint until the
+         * selected disc is opened. Permit the game-ID match for the pre-launch
+         * package list; mod_runtime_commit resolves and enforces this guard
+         * from the boot EXE on that disc before applying any package. */
+        if (!target.exe_sha256.empty() && !exe.empty() &&
+            target.exe_sha256 != exe) continue;
         if (!target.disc_sha256.empty() && target.disc_sha256 != disc) continue;
         return true;
     }

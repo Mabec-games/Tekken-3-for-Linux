@@ -53,3 +53,10 @@ state.toml
 .env.*
 *.pem
 *.key
+
+# Local Flatpak build artifacts
+/flatpak/.flatpak-builder/
+/flatpak/build-src/
+/flatpak/build/
+/flatpak/repo/
+/flatpak/Tekken_3_for_Linux-x86_64.flatpak

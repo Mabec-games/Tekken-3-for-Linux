@@ -32,7 +32,7 @@ out_dir = "generated"
 strict = true
 
 [runtime]
-window_title = "Tekken 3 Recompiled"
+window_title = "Tekken 3 for Linux"
 memcard_dir = "saves"
 idle_skip = true
 

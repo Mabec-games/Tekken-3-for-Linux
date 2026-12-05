@@ -1,0 +1,38 @@
+#!/bin/sh
+set -eu
+
+app_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/tekken3/run"
+mkdir -p "$app_dir/saves" "$app_dir/mods/packages"
+
+for item in assets bios game.toml; do
+    if [ ! -e "$app_dir/$item" ]; then
+        ln -s "/app/bin/$item" "$app_dir/$item"
+    fi
+done
+
+for item in /app/bin/mods/*; do
+    [ -e "$item" ] || continue
+    name="${item##*/}"
+    case "$name" in
+        packages|state.toml) continue ;;
+    esac
+    if [ ! -e "$app_dir/mods/$name" ]; then
+        ln -s "$item" "$app_dir/mods/$name"
+    fi
+done
+
+for item in /app/bin/mods/packages/*; do
+    [ -e "$item" ] || continue
+    name="${item##*/}"
+    if [ ! -e "$app_dir/mods/packages/$name" ]; then
+        cp -R "$item" "$app_dir/mods/packages/$name"
+    fi
+done
+
+if [ ! -e "$app_dir/mods/state.toml" ] && [ -f /app/bin/mods/state.toml ]; then
+    cp /app/bin/mods/state.toml "$app_dir/mods/state.toml"
+fi
+
+export T3_RUN_DIR="$app_dir"
+cd "$app_dir"
+exec /app/bin/Tekken_3_Recompiled "$@"

@@ -24,7 +24,9 @@ psxrecomp_add_game_runtime(psx-runtime
     # ENABLE_NETPLAY_IF_PRESENT
     # NETPLAY_LOBBY_URL "ws://netplay.retcomm.net:8765"
     ENABLE_SETUP_WIZARD
-    WINDOW_TITLE "Tekken 3 Recompiled"
+    # Keep the launcher executable stable when display branding changes.
+    EXE_NAME "Tekken_3_Recompiled"
+    WINDOW_TITLE "Tekken 3 for Linux"
     DEFAULT_GAME_CONFIG_PATH "game.toml"
     MAX_PLAYERS 2
     # LAUNCHER_BOXART "${CMAKE_CURRENT_SOURCE_DIR}/launcher_assets/img/boxart.tga"
@@ -59,6 +61,11 @@ add_custom_command(TARGET psx-runtime POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/launcher_assets/fonts"
         "$<TARGET_FILE_DIR:psx-runtime>/assets/fonts"
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+        "$<TARGET_FILE_DIR:psx-runtime>/assets/img"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/launcher_assets/img/t3.png"
+        "$<TARGET_FILE_DIR:psx-runtime>/assets/img/t3.png"
     VERBATIM)
 
 # Rebuild a narrow native camera variant from the current generated routine.

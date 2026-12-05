@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tekken 3 for Linux
+Comment=Play Tekken 3 with the native launcher
+Exec=tekken3-flatpak
+Icon=tekken3.for.linux
+Categories=Game;ActionGame;
+Terminal=false
+StartupNotify=true

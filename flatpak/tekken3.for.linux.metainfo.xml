@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>tekken3.for.linux</id>
+  <name>Tekken 3 for Linux</name>
+  <summary>Play Tekken 3 with a native launcher and built-in mod manager</summary>
+  <description>
+    <p>A native Linux launcher for Tekken 3 with disc setup, controller configuration, and mod management.</p>
+  </description>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <url type="homepage">https://github.com/Mabec-games/Tekken-3-for-Linux</url>
+  <launchable type="desktop-id">tekken3.for.linux.desktop</launchable>
+</component>
