@@ -1054,6 +1054,15 @@ void draw_verdict_block(const LauncherModel* m, const LauncherTheme& th, float a
                th, !pending, v.region[0] != '\0');
         kv_row("ISO header", pending ? dash : (v.iso_ok ? "OK" : "Mismatch"),
                th, !pending, v.iso_ok);
+        // Boot EXE vs the one this build was recompiled from. Only shown when
+        // the host checked it (game.toml boot_exe_sha256).
+        if (!pending && v.boot_exe_state != 0) {
+            kv_row("Game code",
+                   v.boot_exe_state == 1   ? "Original"
+                   : v.boot_exe_state == 2 ? "Modified"
+                                           : "Unreadable",
+                   th, true, v.boot_exe_state == 1);
+        }
         // TOC fingerprinting is a netplay capability, not part of ordinary
         // offline disc identification. Never expose it for offline titles,
         // even if a host accidentally leaves stale netplay fields populated.
@@ -1067,6 +1076,17 @@ void draw_verdict_block(const LauncherModel* m, const LauncherTheme& th, float a
             kv_row("Tracks", tracks_buf, th, true, v.netplay_ok != 0);
         }
         ImGui::EndTable();
+    }
+    if (!pending && (v.boot_exe_state == 2 || v.boot_exe_state == 3)) {
+        ImGui::Dummy(ImVec2(0, px(4)));
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + availw);
+        ImGui::TextColored(col(th.warn), "%s",
+            v.boot_exe_state == 2
+                ? "This disc's game code has been modified. Use an unmodified "
+                  "dump of your disc; install mods through the Mods tab."
+                : "The game's executable couldn't be read from this disc. "
+                  "Check that the .cue and all its .bin tracks are together.");
+        ImGui::PopTextWrapPos();
     }
     if (m->netplay_supported && !pending &&
         v.netplay_detail[0] && !v.netplay_ok) {
@@ -2802,6 +2822,17 @@ void draw_system_controls(LauncherModel* m, const LauncherTheme& th) {
                                       "included with this build.");
             }
         }
+    }
+
+    // Why the last Browse pick was refused (unusable file, or a retail dump
+    // this build can't run). Without it a refused pick looks like nothing
+    // happened.
+    if (m->bios_reject_msg[0]) {
+        ImGui::Dummy(ImVec2(0, px(6)));
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() +
+                               ImGui::GetContentRegionAvail().x);
+        ImGui::TextColored(col(th.warn), "%s", m->bios_reject_msg);
+        ImGui::PopTextWrapPos();
     }
 
     /* MotK codegen host: local PGO train under SYSTEM (no separate VIDEO card). */
@@ -7182,6 +7213,11 @@ void draw_setup_wizard_modal(LauncherModel* m, const LauncherTheme& th) {
             ImGui::PushTextWrapPos(wrap_x);
             ImGui::TextColored(col(m->setup_bios_warn ? th.warn : th.text_muted),
                                "%s", m->setup_bios_detail);
+            ImGui::PopTextWrapPos();
+        }
+        if (m->bios_reject_msg[0]) {
+            ImGui::PushTextWrapPos(wrap_x);
+            ImGui::TextColored(col(th.warn), "%s", m->bios_reject_msg);
             ImGui::PopTextWrapPos();
         }
         ImGui::Dummy(ImVec2(0, px(12)));

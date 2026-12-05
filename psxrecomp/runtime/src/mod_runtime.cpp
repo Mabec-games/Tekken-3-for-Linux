@@ -1095,6 +1095,13 @@ RecompLauncherCModProvider provider = {
 
 } // namespace
 
+bool disc_boot_exe_sha256(const std::filesystem::path& disc_path,
+                          const std::string& exe_filename,
+                          std::string& out,
+                          std::string* error) {
+    return sha256_exe_from_disc(disc_path, exe_filename, out, error);
+}
+
 bool mod_runtime_initialize(const std::filesystem::path& root,
                             const std::string& game_id,
                             uint32_t game_entry_pc,

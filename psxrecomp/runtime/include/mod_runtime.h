@@ -23,6 +23,13 @@ bool mod_runtime_commit(const std::filesystem::path& disc_path = {},
  * now (no synced mod plans). */
 bool mod_runtime_clear_for_netplay(std::string* error = nullptr);
 const std::string& mod_runtime_fingerprint();
+/* Lowercase hex SHA-256 of the boot executable inside a disc image (.cue /
+ * .chd / .iso). Looks up exe_filename, falling back to SYSTEM.CNF's BOOT path
+ * (e.g. TEKKEN3/SLUS_004.02). Same digest the mod packages target. */
+bool disc_boot_exe_sha256(const std::filesystem::path& disc_path,
+                          const std::string& exe_filename,
+                          std::string& out,
+                          std::string* error = nullptr);
 const std::filesystem::path& mod_runtime_effective_disc_path();
 
 #if defined(RECOMP_LAUNCHER)

@@ -123,6 +123,7 @@ typedef struct {
     int  netplay_ok;    // 1 = OK for online; 0 = TOC/cue policy failed
     char disc_fp[65];   // TOC fingerprint for lobby peer matching
     char netplay_detail[160];
+    int  boot_exe_state; // 0 not checked, 1 original, 2 modified, 3 unreadable
 } VerifyResult;
 
 typedef struct {
@@ -408,6 +409,9 @@ typedef struct {
     char      bios_revert_path[512];
     /* Play blocked because saved BIOS is not linked — offer Generate / OpenBIOS. */
     bool      bios_play_modal_open;
+    /* Why the last Browse pick was refused (shown under the BIOS row);
+     * "" when the last pick was accepted. */
+    char      bios_reject_msg[256];
     bool      setup_preparing;       // prepare/rebuild/toolchain job in flight
     float     setup_prepare_pulse;   // 0..1 animation phase while preparing
     float     setup_prepare_fraction; // 0..1 real progress, or <0 for pulse-only

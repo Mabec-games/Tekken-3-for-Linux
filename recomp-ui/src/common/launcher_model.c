@@ -718,6 +718,7 @@ static void run_verify(LauncherModel* m) {
             safe_copy(m->verify.disc_fp, sizeof(m->verify.disc_fp), dv.disc_fp);
             safe_copy(m->verify.netplay_detail, sizeof(m->verify.netplay_detail),
                       dv.netplay_detail);
+            m->verify.boot_exe_state = dv.boot_exe_state;
             return;
         }
     }
@@ -1459,6 +1460,7 @@ void launcher_model_request_bios_path(LauncherModel* m, const char* path) {
     char normalized[512];
     RecompLauncherCBiosVerify bv;
     if (!m) return;
+    m->bios_reject_msg[0] = '\0';
     lm_normalize_bios_path(path, normalized, sizeof(normalized));
     if (lm_bios_paths_equal(m->s.bios_path, normalized))
         return;
@@ -1496,12 +1498,28 @@ void launcher_model_request_bios_path(LauncherModel* m, const char* path) {
         if (bv.detail[0])
             safe_copy(m->setup_bios_detail, sizeof(m->setup_bios_detail),
                       bv.detail);
+        snprintf(m->bios_reject_msg, sizeof(m->bios_reject_msg),
+                 "Not used: %s",
+                 bv.detail[0] ? bv.detail : "this file is not a usable BIOS.");
         return;
     }
 
     /* Retail already compiled into this binary → hot-swap (no rebuild). */
     if (bv.ok && !bv.needs_regen) {
         launcher_model_set_bios_path(m, normalized);
+        return;
+    }
+
+    /* Retail dump is valid but its backend is not linked, and this build
+     * cannot regenerate (installed AppImage / Flatpak: no project tree, so no
+     * prepare callback). Refuse it here instead of opening a Generate &
+     * rebuild prompt the player can never complete. */
+    if (!m->prepare_with_progress_cb && !m->prepare_disc_cb) {
+        snprintf(m->bios_reject_msg, sizeof(m->bios_reject_msg),
+                 "Not used: this build only runs with OpenBIOS, so retail "
+                 "BIOS dumps can't be selected. Your BIOS setting was not "
+                 "changed.");
+        launcher_model_refresh_bios_status(m);
         return;
     }
 

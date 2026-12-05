@@ -610,6 +610,10 @@ typedef struct RecompLauncherCDiscVerify {
     int  netplay_ok;       // 1 = mount satisfies game.toml [netplay] policy
     char disc_fp[65];      // lowercase hex SHA-256 TOC fingerprint; "" if none
     char netplay_detail[160];
+    /* Appended for ABI: boot executable on the disc vs the one the game was
+     * recompiled from. 0 not checked, 1 original, 2 modified, 3 unreadable.
+     * Hosts that report 2/3 also set verdict = 3 so Play stays disabled. */
+    int  boot_exe_state;
 } RecompLauncherCDiscVerify;
 
 /* Host BIOS check for the first-run setup wizard (has_bios games). */

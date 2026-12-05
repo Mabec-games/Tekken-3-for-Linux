@@ -667,6 +667,11 @@ struct GameConfig {
     bool                  has_disc_crc = false;
     uint32_t              disc_crc = 0;
     std::string           disc_sha1;
+    // Optional lowercase hex SHA-256 of the boot executable as stored on the
+    // disc (e.g. TEKKEN3/SLUS_004.02). The generated C was recompiled from
+    // exactly this file, so the launcher refuses a disc whose boot EXE
+    // differs (a modified image). Empty = not checked.
+    std::string           boot_exe_sha256;
 
     // [netplay] disc mount policy (portable across psxrecomp titles).
     // Data-track CRC proves "right game"; these prove "same CD geometry"
