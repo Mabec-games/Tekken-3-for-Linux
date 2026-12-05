@@ -7,6 +7,10 @@ id = "SLUS-00402"
 players = 2
 exe = "disc/SLUS_004.02"
 disc = "disc/Tekken 3 (USA).cue"
+# SHA-256 of TEKKEN3/SLUS_004.02 on the retail disc: the executable the
+# generated C was recompiled from. The launcher refuses discs whose boot EXE
+# differs (modified images); use the Mod Manager for mods instead.
+boot_exe_sha256 = "fbda8b68e5799dbef4af39a161783bc670c15b0aa0e87dce65e210717da19b8c"
 load_address = "0x80010000"
 entry_pc = "0x80079C70"
 text_size = "0x00121000"

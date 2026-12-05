@@ -362,6 +362,10 @@ static bool t3_compatible(const LauncherModel* m) {
 }
 static void t3_disc_status(LauncherModel* m,const LauncherTheme& th) {
     if(!m->rom_full[0])ImGui::TextColored(col(th.warn),"NO DISC SELECTED");
+    else if(m->rom_present && m->verify.boot_exe_state==2)
+        ImGui::TextColored(col(th.warn),"MODIFIED DISC - its game code differs from the original. Use an unmodified dump; add mods in MOD MANAGER");
+    else if(m->rom_present && m->verify.boot_exe_state==3)
+        ImGui::TextColored(col(th.warn),"DISC NOT READY - the game executable couldn't be read; check the image and its tracks");
     else if(!m->rom_present || m->verify.verdict==3 || m->verify.verdict==0)
         ImGui::TextColored(col(th.warn),"DISC NOT READY - check the image and its tracks");
     else if(!t3_compatible(m))ImGui::TextColored(col(th.warn),"INCOMPATIBLE DISC - this build requires Tekken 3 USA");

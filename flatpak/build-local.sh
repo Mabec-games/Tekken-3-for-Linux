@@ -31,6 +31,21 @@ else
 fi
 
 cd "$root/flatpak"
+
+# Seed flatpak-builder's download cache with the libjuice archive the
+# manifest pins (netplay ICE). flatpak-builder's own downloader can time out
+# resolving github.com where plain curl works; the cache path is keyed by the
+# manifest's sha256, so a cached file is only used if it matches.
+juice_url=https://github.com/paullouisageneau/libjuice/archive/refs/tags/v1.7.2.tar.gz
+juice_sha=75159867c4a5a689a6559e11aa0d30c9eba12ce73a4ae3d898b521467e1f635d
+juice_dir=".flatpak-builder/downloads/$juice_sha"
+if [ ! -f "$juice_dir/v1.7.2.tar.gz" ]; then
+    mkdir -p "$juice_dir"
+    curl -fsSL --retry 3 -o "$juice_dir/v1.7.2.tar.gz.part" "$juice_url"
+    echo "$juice_sha  $juice_dir/v1.7.2.tar.gz.part" | sha256sum -c --quiet -
+    mv "$juice_dir/v1.7.2.tar.gz.part" "$juice_dir/v1.7.2.tar.gz"
+fi
+
 flatpak-builder --user --install --install-deps-from=flathub --force-clean \
     --disable-rofiles-fuse \
     --repo=repo build tekken3.for.linux.yml

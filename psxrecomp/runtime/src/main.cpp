@@ -6353,6 +6353,8 @@ namespace {
     std::string g_lnch_expected_serial;
     uint32_t    g_lnch_expected_crc  = 0;
     bool        g_lnch_has_crc       = false;
+    std::string g_lnch_expected_boot_sha256; /* "" = boot EXE not checked */
+    std::string g_lnch_exe_filename;
     const char* g_lnch_argv0         = nullptr;
     bool        g_lnch_netplay_available = true;
 
@@ -6546,6 +6548,22 @@ namespace {
         else if (id.expected_serial_given && !id.serial_matches)     out->verdict = 3; // wrong disc
         else if (id.expected_crc_given && id.crc_computed && !id.crc_matches) out->verdict = 2; // warn
         else                                                          out->verdict = 1; // ok
+        /* Only accept the boot EXE the game was recompiled from: a modified
+         * executable runs against generated C built from different code.
+         * ~1 MB read from the image, so cheap enough for every disc change. */
+        if (out->verdict != 3 && !g_lnch_expected_boot_sha256.empty()) {
+            std::string sha;
+            if (!PSXRecompV4::disc_boot_exe_sha256(disc_path, g_lnch_exe_filename,
+                                                   sha, nullptr)) {
+                out->boot_exe_state = 3;
+                out->verdict = 3;
+            } else if (sha != g_lnch_expected_boot_sha256) {
+                out->boot_exe_state = 2;
+                out->verdict = 3;
+            } else {
+                out->boot_exe_state = 1;
+            }
+        }
         return 1;
     }
 
@@ -9855,6 +9873,8 @@ int main(int argc, char** argv) {
     int         game_players = 1;     /* game.toml [game] players; launcher hides the P2 row when 1 */
     bool        game_has_disc_crc = false;
     uint32_t    game_disc_crc     = 0;
+    std::string game_boot_exe_sha256; /* game.toml [game] boot_exe_sha256 */
+    std::string game_exe_filename;    /* basename of game.toml [game] exe */
     std::string disc_speed;   /* "1x" | "2x" | "4x" | "instant" */
     int        instant_rate  = 0;   /* 0 = cdrom.c built-in default */
     std::vector<PSXRecompV4::RuntimeConfig::WarmCdRoute> warm_cd_routes;
@@ -9897,6 +9917,8 @@ int main(int argc, char** argv) {
             apply_offline_pad_count(game_players, multitap_enabled);
             game_has_disc_crc = gc.has_disc_crc;
             game_disc_crc     = gc.disc_crc;
+            game_boot_exe_sha256 = gc.boot_exe_sha256;
+            game_exe_filename    = gc.exe_path.filename().string();
             g_netplay_disc_expect.require_cue = gc.netplay_require_cue;
             g_netplay_disc_expect.required_tracks = gc.netplay_required_tracks;
             g_netplay_disc_expect.has_required_leadout =
@@ -10989,6 +11011,8 @@ int main(int argc, char** argv) {
             g_lnch_expected_serial = game_id;
             g_lnch_expected_crc    = game_disc_crc;
             g_lnch_has_crc         = game_has_disc_crc;
+            g_lnch_expected_boot_sha256 = game_boot_exe_sha256;
+            g_lnch_exe_filename    = game_exe_filename;
             g_lnch_argv0           = argv[0];
 
             RecompLauncherCGameInfo gi{};
@@ -11439,6 +11463,26 @@ int main(int argc, char** argv) {
                              ex.what());
                 return 1;
             }
+        }
+    }
+
+    /* Same boot-EXE gate as the launcher's disc verify, for launches that
+     * never show the launcher (skip-on-boot, --disc on the command line). */
+    if (!game_boot_exe_sha256.empty() && !resolved_disc.empty()) {
+        std::string sha, err, msg;
+        if (!PSXRecompV4::disc_boot_exe_sha256(resolved_disc, game_exe_filename,
+                                               sha, &err))
+            msg = "The game's executable couldn't be read from the selected "
+                  "disc (" + err + ").\n\nCheck that the .cue and all its .bin "
+                  "tracks are together.";
+        else if (sha != game_boot_exe_sha256)
+            msg = "The selected disc's game code has been modified.\n\nUse an "
+                  "unmodified dump of your disc and install mods through the "
+                  "launcher's Mods tab.";
+        if (!msg.empty()) {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
+                                     "Disc not supported", msg.c_str(), nullptr);
+            return 1;
         }
     }
 
@@ -12658,6 +12702,8 @@ soft_return_lobby:
         g_lnch_expected_serial = game_id;
         g_lnch_expected_crc = game_disc_crc;
         g_lnch_has_crc = game_has_disc_crc;
+        g_lnch_expected_boot_sha256 = game_boot_exe_sha256;
+        g_lnch_exe_filename = game_exe_filename;
         g_lnch_argv0 = argv[0];
         g_lnch_netplay_game_name = game_name.empty() ? "PSX" : game_name;
         psx_lobby_set_max_slots(game_players);

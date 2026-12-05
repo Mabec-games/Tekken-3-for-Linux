@@ -21,9 +21,16 @@ modules:
   - name: tekken3
     buildsystem: simple
     build-commands:
-      - cmake -S . -B build-flatpak -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/app/bin -DPSX_SDL_BACKEND=SDL2 -DSNESRECOMP_SDL_BACKEND=SDL2
+      # Netplay is opt-in in psxrecomp (PSX_NETPLAY defaults OFF); without it
+      # the binary has no sockets and every session fails with
+      # "netplay start failed (-1)". libjuice (ICE / online room codes) comes
+      # from the pinned archive below: flatpak-builder has no network at build
+      # time, so recomp-net's FetchContent fallback cannot be used here.
+      - cmake -S . -B build-flatpak -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/app/bin -DPSX_SDL_BACKEND=SDL2 -DSNESRECOMP_SDL_BACKEND=SDL2 -DPSX_NETPLAY=ON -DRNET_ENABLE_ICE=ON "-DRNET_LIBJUICE_ROOT=$PWD/flatpak-deps/libjuice"
       - cmake --build build-flatpak --target psx-runtime --parallel
       - test -x /app/bin/Tekken_3_Recompiled
+      # Fail the build rather than ship a bundle that cannot start netplay.
+      - nm -D --undefined-only /app/bin/Tekken_3_Recompiled | grep -qw sendto
       - install -Dm644 game.toml /app/bin/game.toml
       - install -Dm755 flatpak/tekken3-flatpak /app/bin/tekken3-flatpak
       - install -Dm644 flatpak/tekken3.for.linux.desktop /app/share/applications/tekken3.for.linux.desktop
@@ -32,3 +39,7 @@ modules:
     sources:
       - type: dir
         path: build-src
+      - type: archive
+        url: https://github.com/paullouisageneau/libjuice/archive/refs/tags/v1.7.2.tar.gz
+        sha256: 75159867c4a5a689a6559e11aa0d30c9eba12ce73a4ae3d898b521467e1f635d
+        dest: flatpak-deps/libjuice

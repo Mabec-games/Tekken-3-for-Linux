@@ -1201,6 +1201,16 @@ GameConfig load_game_config(const fs::path& config_path_in) {
         // normalize to lowercase hex
         for (char& c : disc_sha1) c = (char)std::tolower((unsigned char)c);
     }
+    std::string boot_exe_sha256;
+    if (game.contains("boot_exe_sha256")) {
+        boot_exe_sha256 = toml::find<std::string>(game, "boot_exe_sha256");
+        for (char& c : boot_exe_sha256) c = (char)std::tolower((unsigned char)c);
+        const bool hex64 = boot_exe_sha256.size() == 64 &&
+            boot_exe_sha256.find_first_not_of("0123456789abcdef") == std::string::npos;
+        if (!hex64)
+            throw std::runtime_error(
+                "game.boot_exe_sha256 must be 64 hex digits (SHA-256)");
+    }
 
     // [netplay] — mount / TOC policy for online (see DiscIdentity::disc_fp).
     bool netplay_require_cue = false;
@@ -2173,6 +2183,7 @@ GameConfig load_game_config(const fs::path& config_path_in) {
         /*has_disc_crc*/     has_disc_crc,
         /*disc_crc*/         disc_crc,
         /*disc_sha1*/        disc_sha1,
+        /*boot_exe_sha256*/  boot_exe_sha256,
         /*netplay_require_cue*/ netplay_require_cue,
         /*netplay_required_tracks*/ netplay_required_tracks,
         /*has_netplay_required_leadout*/ has_netplay_required_leadout,
