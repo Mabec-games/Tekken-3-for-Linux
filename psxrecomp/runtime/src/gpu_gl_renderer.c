@@ -1747,24 +1747,31 @@ static void mark_prim_dirty(const int *xs, const int *ys, int n, int textured) {
  * boundary (MMX6: draw area alternates y=0/y=240, both bands in ONE wide
  * surface) bleed into the OTHER band's rows — presented one frame later as
  * top/bottom edge flicker (16:9 GL only). */
+/* Scissor for a pass into the active wide surface: the full wide width, but
+ * only the guest draw area's rows (minus any per-primitive sidecar bottom
+ * clip), exactly like rt_wide() in the SW renderer. Native-wide widens X
+ * only; every mirrored pass, including the full-screen overlay rect, must
+ * keep the vertical clip or it repaints rows the game deliberately kept
+ * (Tekken 3 pause: the stage clear rect is drawn under a 20..181 draw area
+ * and the frozen fight below must survive). GL_SCISSOR_TEST must be on. */
+static void wide_scissor_rows(void) {
+    int sy = s_wide_prim_unclipped ? 0 : s_area_y1;
+    int sh = s_wide_prim_unclipped ? VRAM_H
+                                   : s_area_y2 - s_area_y1 + 1;
+    if (sy < 0) { sh += sy; sy = 0; }
+    if (sy + sh > VRAM_H) sh = VRAM_H - sy;
+    if (s_wide_prim_clip_bottom >= 0 &&
+        sy + sh > s_wide_prim_clip_bottom + 1)
+        sh = s_wide_prim_clip_bottom - sy + 1;
+    if (sh < 0) sh = 0;
+    glScissor(0, sy * s_scale, g_wide_w * s_scale, sh * s_scale);
+}
 static void wide_target_begin_fbo(GLuint fbo, int dx, int dy,
                                   GLint uXoff, GLint uYoff, GLint uXhalf) {
     if (s_ws_ablate != 3)   /* ablate 3: no FBO rebind (draws land in hr — perf probe) */
         p_glBindFramebuffer(PSXGL_FRAMEBUFFER, fbo);
     glViewport(0, 0, g_wide_w * s_scale, VRAM_H * s_scale);
-    glEnable(GL_SCISSOR_TEST);
-    {
-        int sy = s_wide_prim_unclipped ? 0 : s_area_y1;
-        int sh = s_wide_prim_unclipped ? VRAM_H
-                                       : s_area_y2 - s_area_y1 + 1;
-        if (sy < 0) { sh += sy; sy = 0; }
-        if (sy + sh > VRAM_H) sh = VRAM_H - sy;
-        if (s_wide_prim_clip_bottom >= 0 &&
-            sy + sh > s_wide_prim_clip_bottom + 1)
-            sh = s_wide_prim_clip_bottom - sy + 1;
-        if (sh < 0) sh = 0;
-        glScissor(0, sy * s_scale, g_wide_w * s_scale, sh * s_scale);
-    }
+    wide_scissor_rows();
     p_glUniform1f(uXoff, (float)dx);
     p_glUniform1f(uYoff, (float)dy);
     p_glUniform1f(uXhalf, (float)g_wide_w / 2.0f);
@@ -2372,11 +2379,11 @@ static void wide_flat_rect_direct(int wx, int y, int ww, int h, uint16_t c, int 
         fx1,fy0,r,g,b,a,  fx0,fy1,r,g,b,a,  fx1,fy1,r,g,b,a,
     };
     /* Wide target: positions already wide-space so u_xoff = 0; full-width
-     * scissor; u_xhalf = g_wide_w/2. */
+     * scissor over the draw area's rows; u_xhalf = g_wide_w/2. */
     p_glBindFramebuffer(PSXGL_FRAMEBUFFER, g_wide_cur);
     glViewport(0, 0, g_wide_w * s_scale, VRAM_H * s_scale);
     glEnable(GL_SCISSOR_TEST);
-    glScissor(0, 0, g_wide_w * s_scale, VRAM_H * s_scale);  /* full surface (rt_wide) */
+    wide_scissor_rows();  /* full width, draw-area rows (rt_wide) */
     if (semi >= 0) apply_psx_blend(semi); else glDisable(GL_BLEND);
     mask_stencil(s_mask_set);
     p_glUseProgram(s_geo_prog);
